@@ -7,6 +7,8 @@ lease through the existing retained runner. No owner registration is fabricated.
 import json
 import sys
 from contextlib import ExitStack, contextmanager
+from dataclasses import replace
+from datetime import timedelta
 from threading import Thread
 
 import pytest
@@ -33,13 +35,38 @@ from tests.integration.test_continuous_simulation_factory_outcome import (
 
 
 @pytest.fixture(scope="module")
-def signed_history(tmp_path_factory):
+def signed_history(tmp_path_factory, request):
     patch = pytest.MonkeyPatch()
     history = None
     try:
-        history = _signed_outcome_history(tmp_path_factory.mktemp("proof-history"), patch)
+        root = tmp_path_factory.mktemp("proof-history")
+        if request.param == 120:
+            # Diagnostic only: both generations must use the same policy.
+            # Create new synthetic history with the longer lease, never edit old rows.
+            from tests.integration import test_continuous_composition as fixture_composition
+
+            original_policy = fixture_composition.AccountLeasePolicy
+
+            def diagnostic_policy(policy_id, version, ttl, in_flight, safety):
+                assert ttl == timedelta(seconds=60)
+                return original_policy(
+                    policy_id, version, timedelta(seconds=120), in_flight, safety
+                )
+
+            with patch.context() as genesis:
+                genesis.setattr(fixture_composition, "AccountLeasePolicy", diagnostic_policy)
+                history = _signed_outcome_history(root, patch)
+        else:
+            assert request.param == 60
+            history = _signed_outcome_history(root, patch)
         pair, runtime, *_ = history
-        yield history, _configuration_for_history(pair, runtime)
+        config = replace(
+            _configuration_for_history(pair, runtime),
+            lease_ttl_microseconds=request.param * 1_000_000,
+        )
+        first = pair.base.h.lease
+        assert first.expires_at - first.acquired_at == timedelta(seconds=request.param)
+        yield history, config
     finally:
         try:
             if history is not None:
@@ -101,16 +128,17 @@ def _first_local_event(code, event, observe, *, select=None):
 
 
 @pytest.mark.parametrize(
-    "case",
+    "case,signed_history",
     [
-        "original",
-        "copied_proof",
-        "foreign_thread",
-        "reentrant",
-        "nested_data",
-        "retired",
-        "reader_shadow",
+        pytest.param("original", 60, id="original"),
+        pytest.param("copied_proof", 60, id="copied_proof"),
+        pytest.param("foreign_thread", 60, id="foreign_thread"),
+        pytest.param("reentrant", 60, id="reentrant"),
+        pytest.param("nested_data", 60, id="nested_data"),
+        pytest.param("retired", 120, id="retired"),
+        pytest.param("reader_shadow", 60, id="reader_shadow"),
     ],
+    indirect=["signed_history"],
 )
 @pytest.mark.skipif(
     sys.implementation.name != "cpython" or sys.version_info[:3] != (3, 12, 13),
