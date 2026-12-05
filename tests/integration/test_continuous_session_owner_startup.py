@@ -64,11 +64,13 @@ def publish_signed_assignment(fixture, assignment, name):
     return installed, receipt
 
 
-def genuine_captured_selection(tmp_path, monkeypatch):
+def genuine_captured_selection(tmp_path, monkeypatch, *, lease_seconds=60):
     import tests.integration.test_continuous_reconciliation_publication as publication_fixture
 
     monkeypatch.setattr(
-        publication_fixture, "Case", lambda path, **kwargs: Case(path, captured=True)
+        publication_fixture,
+        "Case",
+        lambda path, **kwargs: Case(path, captured=True, lease_seconds=lease_seconds),
     )
     fixture = genuine_empty_b_bootstrap(tmp_path, monkeypatch)
     pair = fixture[0]

@@ -200,7 +200,7 @@ class SyntheticHistoricalReader(RetainedFixtureReader):
 
 
 class ActualDailyHarness(Harness):
-    def __init__(self, engine, inputs):
+    def __init__(self, engine, inputs, *, lease_seconds=60):
         self.inputs, self.engine = inputs, engine
         self.account, self.decision_at = inputs.spec.account_id, inputs.spec.initialized_at
         metadata.create_all(engine)
@@ -213,7 +213,7 @@ class ActualDailyHarness(Harness):
                 policy=AccountLeasePolicy(
                     "fixture",
                     "1",
-                    timedelta(seconds=60),
+                    timedelta(seconds=lease_seconds),
                     timedelta(seconds=5),
                     timedelta(seconds=10),
                 ),
@@ -345,10 +345,10 @@ class RetainedEngineEvidence:
 
 
 class Case:
-    def __init__(self, tmp_path, *, captured=True):
+    def __init__(self, tmp_path, *, captured=True, lease_seconds=60):
         self.engine = create_database_engine(f"sqlite+pysqlite:///{tmp_path}/account.sqlite")
         self.inputs, self.prices = inputs_and_prices()
-        self.h = ActualDailyHarness(self.engine, self.inputs)
+        self.h = ActualDailyHarness(self.engine, self.inputs, lease_seconds=lease_seconds)
         metadata.create_all(self.engine, tables=(*JOURNAL_TABLES, *CONTINUOUS_ACCOUNT_TABLES))
         self.artifacts = LocalResearchArtifactStore(tmp_path / "objects")
         self.reader = SyntheticHistoricalReader(self.h.account, self.artifacts)

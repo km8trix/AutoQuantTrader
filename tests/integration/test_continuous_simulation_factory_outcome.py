@@ -130,7 +130,7 @@ def test_factory_disposes_both_engines_when_outcome_binding_fails(configured, mo
     factory.close()
 
 
-def _signed_outcome_history(tmp_path, monkeypatch):
+def _signed_outcome_history(tmp_path, monkeypatch, *, lease_seconds=60):
     """Actual signed lineage; only fixture market/time/re-arm are modeled."""
     from datetime import timedelta
 
@@ -158,7 +158,7 @@ def _signed_outcome_history(tmp_path, monkeypatch):
     command.upgrade(migration, EXPECTED_SCHEMA_REVISION)
     canonical_accounting(monkeypatch)
     fixture, _prior, enabled, initial_request, enable_request = genuine_captured_selection(
-        tmp_path, monkeypatch
+        tmp_path, monkeypatch, lease_seconds=lease_seconds
     )
     pair = fixture[0]
     case, h = pair.base, pair.base.h
@@ -292,7 +292,7 @@ def _signed_outcome_history(tmp_path, monkeypatch):
         raise
 
 
-def _configuration_for_history(pair, runtime):
+def _configuration_for_history(pair, runtime, *, lease_seconds=60):
     from apps.trader.continuous_simulation_factory import (
         CONFIGURATION_SCHEMA,
         PRODUCER_MAP_SCHEMA,
@@ -320,7 +320,7 @@ def _configuration_for_history(pair, runtime):
         clock_profile=runtime.operating.clock_sampler.profile,
         lease_policy_id="fixture",
         lease_policy_version="1",
-        lease_ttl_microseconds=60_000_000,
+        lease_ttl_microseconds=lease_seconds * 1_000_000,
         maximum_in_flight_microseconds=5_000_000,
         takeover_safety_microseconds=10_000_000,
     )
@@ -401,7 +401,14 @@ def _execute_retained_factory(history, config, monkeypatch):
             _report_static_failure("execute", error)
         try:
             if factory is not None:
-                factory.close()
+                release = factory.close()
+                if config.lease_ttl_microseconds == 120_000_000 and error is None:
+                    assert release is not None
+                    print(
+                        f"120-second restore through durable release: "
+                        f"{perf_counter() - started:.3f}s",
+                        flush=True,
+                    )
         except BaseException as caught:
             cleanup_error = caught
             _report_static_failure("cleanup", caught)
