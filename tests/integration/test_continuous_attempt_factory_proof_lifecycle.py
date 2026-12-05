@@ -109,13 +109,12 @@ def _first_local_event(code, event, observe, *, select=None):
 @pytest.mark.parametrize(
     "case,signed_history",
     [
-        pytest.param("original", 60, id="original"),
+        # Hosted CI observed lease expiry in the original and retired restores.
+        pytest.param("original", 120, id="original"),
         pytest.param("copied_proof", 60, id="copied_proof"),
         pytest.param("foreign_thread", 60, id="foreign_thread"),
         pytest.param("reentrant", 60, id="reentrant"),
         pytest.param("nested_data", 60, id="nested_data"),
-        # Qualify only this retained restore at 120 seconds. Both signed
-        # generations use the same lease policy. Other cases stay at 60.
         pytest.param("retired", 120, id="retired"),
         pytest.param("reader_shadow", 60, id="reader_shadow"),
     ],

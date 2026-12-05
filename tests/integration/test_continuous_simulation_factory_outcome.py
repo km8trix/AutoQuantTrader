@@ -402,7 +402,11 @@ def _execute_retained_factory(history, config, monkeypatch):
         try:
             if factory is not None:
                 release = factory.close()
-                if config.lease_ttl_microseconds == 120_000_000 and error is None:
+                if (
+                    error is None
+                    and config is not None
+                    and config.lease_ttl_microseconds == 120_000_000
+                ):
                     assert release is not None
                     print(
                         f"120-second restore through durable release: "
@@ -468,13 +472,20 @@ def _report_static_failure(phase, error):
 
 
 def test_actual_signed_retained_outcome_restores_with_original_utc_and_lease(tmp_path, monkeypatch):
+    from datetime import timedelta
     from time import perf_counter
 
+    # Hosted CI expired at 60 seconds. Rebuild the signed history and
+    # restore it with the same bounded test-only policy.
+    lease_seconds = 120
     started = perf_counter()
-    history = _signed_outcome_history(tmp_path, monkeypatch)
+    history = _signed_outcome_history(tmp_path, monkeypatch, lease_seconds=lease_seconds)
     pair, runtime, *_ = history
     try:
-        config = _configuration_for_history(pair, runtime)
+        assert pair.base.h.lease.expires_at - pair.base.h.lease.acquired_at == timedelta(
+            seconds=lease_seconds
+        )
+        config = _configuration_for_history(pair, runtime, lease_seconds=lease_seconds)
         print(
             f"genuine retained-outcome fixture setup: {perf_counter() - started:.3f}s", flush=True
         )
