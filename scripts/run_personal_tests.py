@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import os
 import subprocess
 import sys
 import tempfile
@@ -138,6 +139,9 @@ def main() -> int:
             "TMPDIR": directory,
             "TZ": "UTC",
         }
+        timing_output = os.environ.get("AQT_LIFECYCLE_SHARD_TIMING")
+        if timing_output is not None:
+            env["AQT_LIFECYCLE_SHARD_TIMING"] = timing_output
         command = [
             sys.executable,
             "-B",

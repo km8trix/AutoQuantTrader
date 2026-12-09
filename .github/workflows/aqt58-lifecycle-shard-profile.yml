@@ -1,0 +1,56 @@
+name: AQT58 lifecycle shard profile (diagnostic only)
+on:
+  push:
+    branches: [codex/aqt58-lifecycle-shard-profile-20261209]
+permissions:
+  contents: read
+jobs:
+  profile:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      PYTHONDONTWRITEBYTECODE: "1"
+      SOURCE_DATE_EPOCH: "0"
+      AQT_ENVIRONMENT: local
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: autoquant
+          POSTGRES_PASSWORD: autoquant
+          POSTGRES_DB: autoquant_test
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U autoquant -d autoquant_test"
+          --health-interval 2s --health-timeout 3s --health-retries 20
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@08807647e7069bb48b6ef5acd8ec9567f424441b # v8.1.0
+        with:
+          python-version: "3.12.13"
+          version: "0.11.28"
+          enable-cache: true
+          cache-dependency-glob: uv.lock
+      - name: Install pinned Python before offline architecture check
+        run: uv python install 3.12.13
+      - name: Check architecture before importing project code
+        run: uv run --isolated --no-project --no-config --offline --python 3.12 python -I -B scripts/check_personal_architecture.py
+      - name: Install locked dependencies without executing project build code
+        run: uv sync --all-groups --locked --no-install-project --no-build
+      - name: Profile parent check inside exact shard 3 sequence
+        shell: bash
+        run: |
+          umask 077
+          export AQT_LIFECYCLE_SHARD_TIMING="$(mktemp "$RUNNER_TEMP/lifecycle-shard.XXXXXXXX")"
+          trap 'rm -f -- "$AQT_LIFECYCLE_SHARD_TIMING"' EXIT
+          status=0
+          .venv/bin/python -B scripts/run_personal_tests.py             --postgres-url postgresql+psycopg://autoquant:autoquant@localhost:5432/autoquant_test             --shard-count 16 --shard-index 3 || status=$?
+          if [ -s "$AQT_LIFECYCLE_SHARD_TIMING" ]; then
+            while IFS= read -r row; do echo "AQT_LIFECYCLE_SHARD_TIMING $row"; done < "$AQT_LIFECYCLE_SHARD_TIMING"
+          else
+            echo "No worker lifecycle profile was produced."
+            [ "$status" -ne 0 ] || status=1
+          fi
+          exit "$status"

@@ -59,30 +59,44 @@ def test_fixed_worker_runs_real_halted_restore_and_restarts_with_identical_finan
                     deadline_code=process_module._observe_linux_child.__code__,
                     thread_clock_ns=thread_time_ns,
                 )
+                timing_output = os.environ.get("AQT_LIFECYCLE_SHARD_TIMING")
+                timing = remove_gc_monitor = None
                 with monkeypatch.context() as observation_patch:
+                    if timing_output:
+                        from tests.fixtures.lifecycle_shard_timing import LifecycleTiming
+
+                        timing = LifecycleTiming()
+                        timing.install(observation_patch)
+                        remove_gc_monitor = timing.gc_monitor()
                     observation_patch.setattr(process_module, "_observe_child", diagnostic.observe)
-                    outcome = supervisor.run(
-                        request,
-                        lock_descriptor=lock.fileno(),
-                        stop_requested=lambda: False,
-                        lifecycle=(
-                            wrap_already_constructed(
-                                SqlContinuousParentProbe(request),
-                                diagnostics=parent_diagnostics,
-                                iteration=iteration,
-                            )
-                            if observe_profile is None
-                            else wrap_first_observe_profile(
+                    try:
+                        outcome = supervisor.run(
+                            request,
+                            lock_descriptor=lock.fileno(),
+                            stop_requested=lambda: False,
+                            lifecycle=(
                                 wrap_already_constructed(
                                     SqlContinuousParentProbe(request),
                                     diagnostics=parent_diagnostics,
                                     iteration=iteration,
-                                ),
-                                profile=observe_profile,
-                                iteration=iteration,
-                            )
-                        ),
-                    )
+                                )
+                                if observe_profile is None
+                                else wrap_first_observe_profile(
+                                    wrap_already_constructed(
+                                        SqlContinuousParentProbe(request),
+                                        diagnostics=parent_diagnostics,
+                                        iteration=iteration,
+                                    ),
+                                    profile=observe_profile,
+                                    iteration=iteration,
+                                )
+                            ),
+                        )
+                    finally:
+                        if remove_gc_monitor is not None:
+                            remove_gc_monitor()
+                if timing is not None:
+                    timing.emit(timing_output, iteration, outcome.reason)
                 try:
                     assert outcome.status == "completed", outcome.reason
                 except AssertionError as primary:
