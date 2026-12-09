@@ -1,5 +1,16 @@
 # Current status
 
+## December 9, 2026 | PR #58 worker observation
+
+The active worker status cap is 500 ms, still clamped by the overall work
+deadline. Shutdown, cleanup, freshness, and restore leases are unchanged.
+Offline Linux ARM64 (Python 3.12.13, SQLite 3.53.1): 344 worker tests passed,
+including the unchanged two-cycle restore/restart test; architecture, scoped
+lint and formatting passed. Hosted full PR CI against main is the next gate.
+Startup remains HALTED; no trading authority or deployment change.
+
+## Preserved local integration status (November 16)
+
 Updated 2026-11-16 for this isolated local integration only. **Wave 4 OPEN;
 startup HALTED and trading authority false. No push/CI/merge/deployment selected.**
 

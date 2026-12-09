@@ -147,7 +147,7 @@ def terminal_model(tmp_path, monkeypatch):
         return child
 
     def observe_child(pid, *, timeout):
-        assert pid == child.pid and 0 < timeout <= 0.1
+        assert pid == child.pid and 0 < timeout <= 0.5
         model.exited = True
         return process._ChildObservation(True, 0)
 

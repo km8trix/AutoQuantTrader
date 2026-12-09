@@ -34,6 +34,7 @@ from packages.domain.research_job_contracts import ObjectRef, require_identifier
 _MAX_REQUEST = 64 * 1024
 _MAX_FILE_BYTES = 256 * 1024 * 1024
 _PROBE_AGE = 0.5
+_ACTIVE_CHILD_OBSERVATION_TIMEOUT = 0.5
 _TERM_GRACE = 0.25
 _REAP_GRACE = 0.5
 _CLEANUP_RESERVE = _TERM_GRACE + _REAP_GRACE
@@ -803,7 +804,9 @@ class ContinuousProcessSupervisor:
                         reason = "deadline"
                         break
                     try:
-                        observation = _observe_child(child.pid, timeout=min(0.1, remaining))
+                        observation = _observe_child(
+                            child.pid, timeout=min(_ACTIVE_CHILD_OBSERVATION_TIMEOUT, remaining)
+                        )
                     except subprocess.TimeoutExpired:
                         reason = (
                             "deadline"

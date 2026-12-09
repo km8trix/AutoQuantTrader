@@ -846,7 +846,7 @@ def observation_deadline_model(case, monkeypatch):
 
     def observe(pid, *, timeout):
         calls.append(("observe", pid, timeout))
-        assert pid == child.pid and 0 < timeout <= 0.1
+        assert pid == child.pid and 0 < timeout <= 0.5
         assert model.error is not None, "deadline boundary must not start an observation"
         clock[0] = model.observed_at
         raise model.error
@@ -922,7 +922,7 @@ def test_deadline_after_selector_prevents_new_child_observation(
 @pytest.mark.parametrize(
     "selected_at,observed_at,reason,observation_timeout",
     [
-        (0.1, 0.2, "child_observation_failed", 0.1),
+        (0.1, 0.6, "child_observation_failed", 0.5),
         (1.2, 1.25, "deadline", 0.05),
         (1.2, 1.5, "deadline", 0.05),
     ],

@@ -20,6 +20,22 @@ This is the concise current decision register. It indexes rather than replaces a
 
 For a material new choice, record the context, chosen behavior, known rationale, consequences, affected contracts and validation. Create a superseding ADR when changing an accepted architectural contract; never edit historical evidence into a new approval.
 
+## 2026-12-09 — 500 ms active-worker observation budget
+
+**Decision:** The owner approved increasing the active child-status observation
+cap from 100 ms to 500 ms, limited by the remaining overall worker deadline.
+The timeout still fails closed. Probe freshness, shutdown observation, cleanup,
+worker resource limits, and the 120-second synthetic restore leases are unchanged.
+
+**Rationale:** GitHub's unchanged Linux runner test repeatedly exhausted the
+100 ms cap immediately after opening the child status file, most recently at
+235.071 ms wall and 0.809 ms observer thread CPU. This shows that the old
+threshold was exceeded, not why the thread was delayed.
+
+**Tradeoff:** A single slow active-worker status sample can take up to 400 ms
+longer before failing. Test both the new boundary and the unchanged work-deadline
+clamp, and run the full PR check against main. This does not authorize execution.
+
 ## 2026-09-26 — durable autonomous-development memory
 
 **Decision:** keep AGENTS operational; use SPEC for product facts, PLAN for the

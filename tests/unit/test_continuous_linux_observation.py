@@ -466,11 +466,18 @@ def test_linux_no_remaining_budget_does_not_open_status(file_model, timeout):
 
 
 @pytest.mark.parametrize("operation", ["open", "fstat", "read", "close"])
-@pytest.mark.parametrize("timeout", [0.1, 0.03125])
+@pytest.mark.parametrize("timeout", [0.5, 0.1, 0.03125])
 def test_linux_deadline_equality_never_returns_success(file_model, operation, timeout):
     file_model.advance_at, file_model.advance = operation, timeout
     with pytest.raises(subprocess.TimeoutExpired):
         process_module._observe_linux_child(_PID, timeout=timeout)
+    assert file_model.calls[-1] == ("close", 41)
+
+
+def test_linux_observation_can_return_after_old_cap_but_before_new_cap(file_model):
+    file_model.advance_at, file_model.advance = "open", 0.235
+    result = process_module._observe_linux_child(_PID, timeout=0.5)
+    assert result.resident_bytes == 17 * 1024
     assert file_model.calls[-1] == ("close", 41)
 
 
