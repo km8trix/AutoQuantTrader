@@ -59,7 +59,13 @@ def test_fixed_worker_runs_real_halted_restore_and_restarts_with_identical_finan
                     deadline_code=process_module._observe_linux_child.__code__,
                     thread_clock_ns=thread_time_ns,
                 )
+                capture = None
                 with monkeypatch.context() as observation_patch:
+                    if os.environ.get("AQT_STARTUP_CAPTURE") == "1" and iteration == 2:
+                        from tests.fixtures.watchdog_capture_local import StartupCapture
+
+                        capture = StartupCapture()
+                        capture.install(observation_patch)
                     observation_patch.setattr(process_module, "_observe_child", diagnostic.observe)
                     outcome = supervisor.run(
                         request,
@@ -83,6 +89,8 @@ def test_fixed_worker_runs_real_halted_restore_and_restarts_with_identical_finan
                             )
                         ),
                     )
+                if capture is not None:
+                    print("AQT_STARTUP_CAPTURE " + json.dumps(tuple(capture.records)), flush=True)
                 try:
                     assert outcome.status == "completed", outcome.reason
                 except AssertionError as primary:
