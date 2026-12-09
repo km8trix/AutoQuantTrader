@@ -533,6 +533,29 @@ def test_abandoned_expiry_blocks_every_transition_and_persists_clock_watermark(
         account_coordinator.acquire("worker-a")
 
 
+def test_120_second_restore_lease_fails_closed_after_owner_disappears(
+    sqlite_engine: Engine,
+) -> None:
+    restore_policy = replace(policy(), lease_ttl=timedelta(seconds=120))
+    owner, clock, _ = coordinator(sqlite_engine, "restore-crash", lease_policy=restore_policy)
+    lease = owner.acquire("retired-worker")
+    restarted, _, _ = coordinator(
+        sqlite_engine, "restore-crash", clock=clock, lease_policy=restore_policy
+    )
+
+    clock.advance(timedelta(seconds=119))
+    with pytest.raises(AccountLeaseConflict, match="active coordinator owner"):
+        restarted.acquire("replacement-worker")
+    clock.advance(timedelta(seconds=1))
+    with pytest.raises(AccountLeaseOwnershipLost, match="expired"):
+        owner.revalidate(lease.fence)
+    with pytest.raises(AccountLeaseOwnershipLost, match="expired"):
+        owner.release(lease.fence)
+    with pytest.raises(AccountLeaseOwnershipLost, match="durable reconciliation takeover"):
+        restarted.acquire("replacement-worker")
+    assert restarted.current() == lease
+
+
 def test_transactional_revalidation_locks_and_binds_the_exact_revision(
     sqlite_engine: Engine,
 ) -> None:
