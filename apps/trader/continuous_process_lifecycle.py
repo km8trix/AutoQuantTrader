@@ -165,6 +165,7 @@ class _ReadOnlyDatabase:
     def __init__(self, path: Path, account_id: str) -> None:
         self.path, self.account_id = path, account_id
         self.identity = _identity(path)
+        self._metadata_checks: dict[sa.Table, tuple[Any, Any]] = {}
         url = sa.URL.create(
             "sqlite+pysqlite", database=path.as_uri(), query={"mode": "ro", "uri": "true"}
         )
@@ -181,9 +182,13 @@ class _ReadOnlyDatabase:
 
             def one(table: sa.Table, *predicates: Any, order: Any = None) -> Any:
                 nonlocal used
-                checks = tuple(_continuous_field_check(connection, column) for column in table.c)
-                invalid = sa.or_(*(sa.not_(valid) for valid, _ in checks))
-                lengths = sum((length for _, length in checks), sa.literal(0))
+                prepared = self._metadata_checks.get(table)
+                if prepared is None:
+                    checks = tuple(_continuous_field_check(connection, column) for column in table.c)
+                    invalid = sa.or_(*(sa.not_(valid) for valid, _ in checks))
+                    lengths = sum((length for _, length in checks), sa.literal(0))
+                    prepared = self._metadata_checks[table] = (invalid, lengths)
+                invalid, lengths = prepared
                 statement = (
                     sa.select(
                         sa.case((invalid, 1), else_=0).label("invalid"), lengths.label("bytes")
