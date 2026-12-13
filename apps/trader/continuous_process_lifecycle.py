@@ -184,7 +184,9 @@ class _ReadOnlyDatabase:
                 nonlocal used
                 prepared = self._metadata_checks.get(table)
                 if prepared is None:
-                    checks = tuple(_continuous_field_check(connection, column) for column in table.c)
+                    checks = tuple(
+                        _continuous_field_check(connection, column) for column in table.c
+                    )
                     invalid = sa.or_(*(sa.not_(valid) for valid, _ in checks))
                     lengths = sum((length for _, length in checks), sa.literal(0))
                     prepared = self._metadata_checks[table] = (invalid, lengths)
